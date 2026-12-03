@@ -53,7 +53,7 @@ function handle_(b) {
     // 점검(GitHub Actions): 키·주소 값은 돌려주지 않고 있는지 여부만
     if (b.action === 'health') {
       const pl = json_('PLACES', {});
-      return { ok: true, data: { setup: !!P.getProperty('APP_KEY'), kakao: !!P.getProperty('KAKAO_REST_KEY'), ex: !!P.getProperty('EX_KEY'), jsKey: !!P.getProperty('KAKAO_JS_KEY'), ex: !!P.getProperty('EX_KEY'), tg: !!P.getProperty('TG_TOKEN'),
+      return { ok: true, data: { setup: !!P.getProperty('APP_KEY'), kakao: !!P.getProperty('KAKAO_REST_KEY'), ex: !!P.getProperty('EX_KEY'), jsKey: !!P.getProperty('KAKAO_JS_KEY'), tg: !!P.getProperty('TG_TOKEN'),
         chat: !!P.getProperty('TG_CHAT_ID'), places: !!(pl.work && pl.home && pl.dorm), trigger: ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'tick'), push: pushList_().map(x => (x.endpoint.match(/^https:\/\/([^\/]+)/) || [])[1] + ' ' + (x.at || '') + ' / ' + (x.last || '안 보냄')).join(' | ') || '구독 0', sent: P.getProperty('SENT') || '-', alerts: JSON.stringify(cfg_().alerts), today: todayRoutes_(day_()).join(',') || '없음', seoul: !!P.getProperty('SEOUL_KEY'), seoulData: (() => { try { const L = seoulInfo_(); return L.length + '건 (좌표 ' + L.filter(x => x.lat).length + ')'; } catch (e) { return '오류: ' + plain_(e).slice(0, 80); } })() } };
     }
     const key = P.getProperty('APP_KEY');
