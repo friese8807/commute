@@ -54,7 +54,7 @@ function handle_(b) {
     if (b.action === 'health') {
       const pl = json_('PLACES', {});
       return { ok: true, data: { setup: !!P.getProperty('APP_KEY'), kakao: !!P.getProperty('KAKAO_REST_KEY'), ex: !!P.getProperty('EX_KEY'), jsKey: !!P.getProperty('KAKAO_JS_KEY'), tg: !!P.getProperty('TG_TOKEN'),
-        chat: !!P.getProperty('TG_CHAT_ID'), places: !!(pl.work && pl.home && pl.dorm), trigger: ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'tick'), push: pushList_().map(x => (x.endpoint.match(/^https:\/\/([^\/]+)/) || [])[1] + ' ' + (x.at || '') + ' / ' + (x.last || '안 보냄')).join(' | ') || '구독 0', sent: P.getProperty('SENT') || '-', alerts: JSON.stringify(cfg_().alerts), today: todayRoutes_(day_()).join(',') || '없음', seoul: !!P.getProperty('SEOUL_KEY'), seoulData: (() => { try { const L = seoulInfo_(); return L.length + '건 (좌표 ' + L.filter(x => x.lat).length + ')'; } catch (e) { return '오류: ' + plain_(e).slice(0, 80); } })() } };
+        chat: !!P.getProperty('TG_CHAT_ID'), places: !!(pl.work && pl.home && pl.dorm), trigger: ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'tick'), push: pushList_().map(x => (x.endpoint.match(/^https:\/\/([^\/]+)/) || [])[1] + ' ' + (x.at || '') + ' / ' + (x.last || '안 보냄')).join(' | ') || '구독 0', sent: P.getProperty('SENT') || '-', alerts: JSON.stringify(cfg_().alerts), today: todayRoutes_(day_()).join(',') || '없음', seoul: !!P.getProperty('SEOUL_KEY'), subKey: !!P.getProperty('DATA_GO_KR_KEY'), seoulData: (() => { try { const L = seoulInfo_(); return L.length + '건 (좌표 ' + L.filter(x => x.lat).length + ')'; } catch (e) { return '오류: ' + plain_(e).slice(0, 80); } })() } };
     }
     const key = P.getProperty('APP_KEY');
     if (!key) return { ok: false, code: 'setup', message: '서버 준비가 아직이에요. 편집기에서 setup() 을 한 번 실행해 주세요' };
@@ -164,7 +164,25 @@ function load_(b) {
   if (!first) throw new Error('카카오 길찾기 결과를 받지 못했어요. 잠시 후 다시 해주세요');
   const slots = rs.map((r, i) => r && { t: ts[i], min: Math.round(r.sec * (i ? 1 + (k - 1) * Math.exp(-(ts[i] - now) / 54e5) : 1) / 60), raw: Math.round(r.sec / 60), km: Math.round(r.dist / 100) / 10 }).filter(Boolean);
   slots[0].live = live;
-  return { route: route, to: to, calib: Math.round(k * 100) / 100, slots: slots, dist: Math.round(first.dist / 100) / 10, toll: first.toll, roads: first.roads || [], path: first.path || [], ev: c.ev !== false, at: now };
+  let sub = null; try { sub = subway_(o, d); } catch (e) {}   // 지하철 대안이 안 돼도 차 길은 그대로
+  return { route: route, to: to, calib: Math.round(k * 100) / 100, slots: slots, dist: Math.round(first.dist / 100) / 10, toll: first.toll, roads: first.roads || [], path: first.path || [], ev: c.ev !== false, at: now, sub: sub };
+}
+/* ── 막히면 지하철: 서울특별시_대중교통환승경로 조회 서비스(data.go.kr 15000414) getPathInfoBySubway.
+   키는 스크립트 속성 DATA_GO_KR_KEY (공공데이터포털 개인 인증키 — 지방 출장 앱과 같은 키). 없으면 null(화면에 안 나옴).
+   걸리는 시간은 걷는 시간 포함. 같은 출발·도착은 30분 기억 */
+function subway_(o, d) {
+  const raw = (P.getProperty('DATA_GO_KR_KEY') || '').trim(); if (!raw) return null;
+  const ck = 'sub|' + o.x + ',' + o.y + '|' + d.x + ',' + d.y, cache = CacheService.getScriptCache(), hit = cache.get(ck);
+  if (hit) return JSON.parse(hit);
+  const key = raw.indexOf('%') >= 0 ? raw : encodeURIComponent(raw);
+  const r = UrlFetchApp.fetch('http://ws.bus.go.kr/api/rest/pathinfo/getPathInfoBySubway?serviceKey=' + key + '&startX=' + o.x + '&startY=' + o.y + '&endX=' + d.x + '&endY=' + d.y + '&resultType=json', { muteHttpExceptions: true });
+  let j; try { j = JSON.parse(r.getContentText()); } catch (e) { return null; }
+  const it = [].concat((j.msgBody || {}).itemList || []).filter(x => +x.time > 0).sort((a, b) => +a.time - +b.time)[0];
+  if (!it) return null;
+  const legs = [].concat(it.pathList || []).map(l => ({ k: 'sub', no: String(l.routeNm || ''), from: String(l.fname || '').replace(/역$/, ''), to: String(l.tname || '').replace(/역$/, '') })).filter(l => l.no);
+  const out = legs.length ? { min: +it.time, legs: legs } : null;
+  cache.put(ck, JSON.stringify(out), 1800);
+  return out;
 }
 // 여러 출발 시각을 한꺼번에(fetchAll) 묻는다. 받은 값은 지금=3분, 미래=10분 기억한다
 function directions_(route, o, d, list) {

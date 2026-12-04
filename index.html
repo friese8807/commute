@@ -313,6 +313,14 @@ html{background:var(--solid)}
 .days span{display:inline-flex;align-items:center;gap:4px;background:var(--chip);border-radius:999px;padding:4px 6px 4px 10px;font-size:13px}
 .days button{border:0;background:none;color:var(--muted);font-size:16px;line-height:1;width:28px;height:28px;cursor:pointer}
 .inl{display:flex;gap:8px;margin-top:8px}.inl input{flex:1}.inl .btn{width:auto;margin:0;padding:0 16px}
+/* 막히면 지하철 (A안) */
+.svs{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.svs .r{display:grid;grid-template-columns:30px 1fr auto 42px;align-items:center;gap:8px;margin:6px 0}
+.svs .r small{color:var(--muted);text-align:right}.svs .si .ak-ic{width:22px;height:22px;color:var(--ink)}
+.svs .b{height:10px;border-radius:6px;background:var(--line);overflow:hidden}.svs .b i{display:block;height:100%;border-radius:6px}
+.svs p{margin:8px 0 6px;font-size:14px;text-align:center}
+.slg{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;justify-content:center;font-size:12px;color:var(--muted)}
+.sl{font-style:normal;color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px}
 </style>
 </head>
 <body>
@@ -636,7 +644,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796284456';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1796425299';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });   // 높이 보정은 끈 채로 시작. 휴대폰에서 아래 띠가 보일 때만 켠다
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -726,12 +734,18 @@ function demoMin(r, ms) {
   for (const [c, a, w] of P) for (const hh of [h, h - 24, h + 24]) m += a * boost * Math.exp(-((hh - c) ** 2) / (2 * w * w));
   return Math.round(m + 2.2 * Math.sin(ms / 9e5));
 }
+// 예시: 막히면 지하철 (서울시 대중교통 길찾기 응답을 줄인 모양 — 걸리는 시간은 걷는 시간 포함)
+const DEMO_SUB = {
+  w2h: { min: 84, legs: [{ k: 'sub', no: '9호선', from: '마곡나루', to: '선정릉' }, { k: 'sub', no: '수인분당선', from: '선정릉', to: '기흥' }] },
+  h2w: { min: 88, legs: [{ k: 'sub', no: '수인분당선', from: '기흥', to: '선정릉' }, { k: 'sub', no: '9호선', from: '선정릉', to: '마곡나루' }] },
+  h2d: { min: 90, legs: [{ k: 'sub', no: '수인분당선', from: '기흥', to: '선정릉' }, { k: 'sub', no: '9호선', from: '선정릉', to: '마곡나루' }] },
+};
 function demoLoad({ route, from, step, hours }) {
   const now = NOW(), t0 = Math.max(now, from || 0), slots = [{ t: t0, min: demoMin(route, t0), live: !from || from <= now }];
   for (let t = Math.ceil((t0 + 6e4) / (step * 6e4)) * step * 6e4; t <= t0 + hours * 36e5; t += step * 6e4) slots.push({ t, min: demoMin(route, t), km: route === 'w2h' && new Date(t + 9 * 36e5).getUTCHours() === 19 ? +(DEMO_INFO[route].dist + 6.3).toFixed(1) : DEMO_INFO[route].dist });
   slots[0].km = DEMO_INFO[route].dist;
   const I = DEMO_INFO[route];
-  return { route, to: route === 'here' ? destNow() : undefined, slots, dist: I.dist, toll: I.toll, roads: I.roads, path: demoPath(route, t0), at: now };
+  return { route, to: route === 'here' ? destNow() : undefined, slots, dist: I.dist, toll: I.toll, roads: I.roads, path: demoPath(route, t0), at: now, sub: route === 'here' ? undefined : DEMO_SUB[route] };
 }
 const DEMO_ROADS = [
   ['양천로', [[126.8343, 37.5602], [126.8480, 37.5575], [126.8620, 37.5545]]],
@@ -1171,7 +1185,7 @@ function nowA(d) {
   // 막대 칸은 같은 너비라 시각 눈금도 칸 순서로 맞춘다 (첫 칸만 '지금'이라 간격이 조금 짧다)
   const pct = t => { let k = s.findIndex(x => x.t >= t); if (k < 0) k = s.length - 1; return (k + .5) / s.length * 100; };
   const hero = `<div class="card hero"><div class="lb">${label0(d)}</div><div class="big num">${durBig(n.min)}</div>
-    <div class="arr num"><span>도착</span> ${hm(n.t + n.min * 6e4)}</div>${bestLine(d)}</div>`;
+    <div class="arr num"><span>도착</span> ${hm(n.t + n.min * 6e4)}</div>${bestLine(d)}${subCard(d)}</div>`;
   const barsIn = `${chart}<div class="bx"><span style="left:0;transform:none">${n.live === false ? hm(n.t) : '지금'}</span>${hourTicks(d, pct)}</div>
     ${byRoute ? `<div class="legend rl">${RG.slice(0, 3).map((g, k) => `<span><i style="background:${RCOL[k]}"></i>${k === 0 ? '지금 길' : '다른 길'} ${g.km}km${k === 0 && d.roads?.length ? ' (' + esc(d.roads.slice(0, 2).join('·')) + ')' : ''}</span>`).join('')}</div>`
       : `<div class="legend"><span><i style="background:var(--now)"></i>지금</span><span><i style="background:var(--best)"></i>가장 빠름</span><span><i style="background:var(--bar)"></i>그 밖</span></div>`}
@@ -1186,6 +1200,24 @@ function nowA(d) {
   }
   // 사용자가 고른 B안: 길 지도(막힘 색)를 맨 위에, 그 아래 걸리는 시간·출발 시각별 막대
   return `<div class="card" style="padding:8px">${mapBox(230)}${trafficBar(d)}${tleg()}${jamBox(d)}${incBox(d)}</div>${hero}${barsCard}<div class="card">${facts(d)}</div>`;
+}
+/* ── 막히면 지하철 (사용자가 고른 A안: 큰 시간 카드 안에 차·지하철 비교 막대) ── */
+const SUBC = { '9호선': '#bdb092', '수인분당': '#f5a200', '5호선': '#996cac', '공항철도': '#0090d2', '2호선': '#00a84d', '신분당': '#d4003b' };
+const subCol = n => (Object.entries(SUBC).find(([k]) => n.includes(k)) || [0, '#8a94a3'])[1];
+const subI = '<svg class="ak-ic" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l1.5-4M15 21l-1.5-4M8.5 14h.01M15.5 14h.01"/></svg>';
+function subCard(d) {
+  const x = d.sub; if (!x || !x.min || !d.slots?.length) return '';
+  const n = d.slots[0], car = n.min, gap = car - x.min, jam = jamsOf(d).length > 0;
+  if (!jam && gap < 5) return '';   // 잘 뚫리고 지하철이 빠르지도 않으면 안 보임
+  const legs = (x.legs || []).filter(l => l.k === 'sub'); if (!legs.length) return '';
+  const t0 = n.live === false ? n.t : NOW(), arr = t0 + x.min * 6e4, carArr = n.t + car * 6e4;
+  const say = gap >= 3 ? `<b>${gap}분</b> 빨라요` : gap <= -3 ? `${-gap}분 더 걸려요` : '차와 거의 같아요';
+  const live = x.next != null && n.live !== false ? `다음 열차 <b>${x.next ? x.next + '분 뒤' : '곧 도착'}</b>` : '';
+  const chipL = l => `<em class="sl" style="background:${subCol(l.no)}">${esc(l.no)}</em>`;
+  const mx = Math.max(car, x.min), w = v => (v / mx * 100).toFixed(1);
+  return `<div class="svs"><div class="r"><span>${carSvg(false, 26)}</span><div class="b"><i style="width:${w(car)}%;background:${gap >= 3 ? 'var(--bar)' : 'var(--now)'}"></i></div><b class="num">${dur(car)}</b><small class="num">${hm(carArr)}</small></div>
+    <div class="r"><span class="si">${subI}</span><div class="b"><i style="width:${w(x.min)}%;background:${gap >= 3 ? 'var(--best)' : 'var(--bar)'}"></i></div><b class="num">${dur(x.min)}</b><small class="num">${hm(arr)}</small></div>
+    <p>지하철이 ${say}${live ? ' · ' + live : ''}</p><div class="slg"><span>${esc(legs[0].from)}</span>${legs.map(l => `${chipL(l)}<span>${esc(l.to)}</span>`).join('')}</div></div>`;
 }
 /* ── 고속도로 실시간 상황 (한국도로공사 문자 안내) ── */
 const EXG = c => ['00', '01', '02', '16', '30', '31'].includes(c) ? 'acc' : ['03', '75'].includes(c) ? 'work' : c === '04' ? 'jam' : ['06', '09', '17', '18', '19', '20', '21'].includes(c) ? 'wx' : 'etc';
