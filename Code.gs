@@ -30,6 +30,33 @@ const DEF_CFG = { step: 10, hours: 4, offDays: [], ev: true,
   alerts: { w2h: { on: true, time: '17:00' }, h2w: { on: false, time: '06:30' }, h2d: { on: true, time: '19:00' } } };
 
 /* ── 요청 받기 ── */
+/* 속도(2026-12, 올포오션과 같은 방법): Utilities.formatDate 는 부를 때마다 구글 서버를 거쳐 느리다(목록 수백 줄이면 수십 초).
+   1990년 이후 한국 시각은 늘 UTC+9 라 계산으로 바로 만들고, 그 전(시트의 '시각만' 칸 = 1899-12-30)이나 처음 보는 형식은 Utilities 로 하고 결과를 기억한다 */
+var kstF0_ = {};
+function kstFmt_(d, f) {
+  var t = (d instanceof Date ? d : new Date(d)).getTime();
+  if (t > 6.3e11) {
+    var z = new Date(t + 324e5), x = z.toISOString(), Y = x.slice(0, 4), M = x.slice(5, 7), D = x.slice(8, 10), h = x.slice(11, 13), m = x.slice(14, 16), s = x.slice(17, 19);
+    switch (f) {
+      case 'yyyy-MM-dd': return Y + '-' + M + '-' + D;
+      case 'yyyyMMdd': return Y + M + D;
+      case 'yyyyMMddHHmm': return Y + M + D + h + m;
+      case 'yyyy-MM-dd HH:mm': return Y + '-' + M + '-' + D + ' ' + h + ':' + m;
+      case 'yyyy-MM-dd HH:mm:ss': return Y + '-' + M + '-' + D + ' ' + h + ':' + m + ':' + s;
+      case "yyyy-MM-dd'T'HH:mm": return Y + '-' + M + '-' + D + 'T' + h + ':' + m;
+      case "yyyy-MM-dd'T'HH:mm:ss": return Y + '-' + M + '-' + D + 'T' + h + ':' + m + ':' + s;
+      case 'MM/dd HH:mm': return M + '/' + D + ' ' + h + ':' + m;
+      case 'MM-dd HH:mm': return M + '-' + D + ' ' + h + ':' + m;
+      case 'HH:mm': return h + ':' + m;
+      case 'HH:mm:ss': return h + ':' + m + ':' + s;
+      case 'H': return String(+h);
+      case 'u': return String(z.getUTCDay() || 7);
+    }
+  }
+  var k = f + '|' + t;
+  return kstF0_[k] || (kstF0_[k] = Utilities.formatDate(new Date(t), 'Asia/Seoul', f));
+}
+
 function doPost(e) {
   let body = {};
   try { body = JSON.parse(e.postData.contents || '{}'); } catch (x) {}
@@ -256,7 +283,7 @@ function countCalls_(n) {
 }
 
 /* ── 날짜·다음 길 (앱과 같은 규칙) ── */
-const kst_ = (ms, f) => Utilities.formatDate(new Date(ms), 'Asia/Seoul', f);
+const kst_ = (ms, f) => kstFmt_(new Date(ms), f);
 const day_ = () => kst_(Date.now(), 'yyyy-MM-dd');
 const addDays_ = (k, n) => new Date(Date.parse(k + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const dow_ = k => new Date(k + 'T00:00:00Z').getUTCDay();
@@ -503,7 +530,7 @@ function pushSave_(l) { PropertiesService.getScriptProperties().setProperty('PUS
 function pushSub_(ep, who, name) {
   if (!/^https:\/\/[^\s]{10,900}$/.test(ep)) throw new Error('알림 주소가 올바르지 않아요');
   const l = pushList_().filter(function (x) { return x.endpoint !== ep; });
-  l.push({ endpoint: ep, who: String(who || ''), name: String(name || '').slice(0, 20), at: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm') });
+  l.push({ endpoint: ep, who: String(who || ''), name: String(name || '').slice(0, 20), at: kstFmt_(new Date(), 'yyyy-MM-dd HH:mm') });
   pushSave_(l);
 }
 function pushOff_(ep) { pushSave_(pushList_().filter(function (x) { return x.endpoint !== ep; })); }
@@ -531,7 +558,7 @@ function pushTo_(match, title, body) {
           headers: { TTL: '86400', Urgency: 'high', Authorization: 'vapid t=' + jwt_(v, t.endpoint.match(/^https:\/\/[^\/]+/)[0]) + ', k=' + v.pub } });
         code = res.getResponseCode(); txt = code + ' ' + String(res.getContentText() || '').slice(0, 120);
       } catch (e) { txt = '오류 ' + String(e).slice(0, 120); }   // 실패도 기록해 서버 점검에서 보이게
-      out.push(txt); t.last = Utilities.formatDate(new Date(), 'Asia/Seoul', 'MM-dd HH:mm') + ' ' + txt;
+      out.push(txt); t.last = kstFmt_(new Date(), 'MM-dd HH:mm') + ' ' + txt;
       if (code === 404 || code === 410) gone[t.endpoint] = 1;
     });
     pushSave_(all.filter(function (x) { return !gone[x.endpoint]; }));
